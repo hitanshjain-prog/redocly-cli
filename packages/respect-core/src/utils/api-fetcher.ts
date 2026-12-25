@@ -392,7 +392,7 @@ export class ApiFetcher implements IFetcher {
         algorithm,
         uri,
         method: method.toUpperCase(),
-        bodyContent: JSON.stringify(encodedBody) || '',
+        bodyContent: typeof fetchParams.body === 'string' ? fetchParams.body : '',
       });
 
       const updatedHeaders = {

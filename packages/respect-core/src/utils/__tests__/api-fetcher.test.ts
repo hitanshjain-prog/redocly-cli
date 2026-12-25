@@ -1,4 +1,5 @@
 import { logger } from '@redocly/openapi-core';
+import { createHash } from 'node:crypto';
 
 import type { OperationMethod, Step, TestContext } from '../../types.js';
 import {
@@ -557,6 +558,52 @@ describe('ApiFetcher', () => {
       expect(challengeInit.headers).not.toHaveProperty('authorization');
       const [, authedInit] = fetch.mock.calls[1];
       expect(authedInit.headers.authorization).toMatch(/^Digest /);
+    });
+
+    it('should hash the request body as sent when the server asks for auth-int', async () => {
+      const apiFetcher = new ApiFetcher({});
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response('', {
+            status: 401,
+            headers: { 'www-authenticate': 'Digest realm="r", nonce="n", qop="auth-int"' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response('{}', { headers: { 'content-type': 'application/json' } })
+        );
+      const ctx = {
+        options: { logger, fetch, maxFetchTimeout: 1000 },
+        $workflows: { test: { steps: { 'create-pet': { request: {} } } } },
+        noSecretsMasking: false,
+        secretsSet: new Set(),
+      } as unknown as TestContext;
+
+      await apiFetcher.fetchResult({
+        ctx,
+        step: { stepId: 'create-pet' } as unknown as Step,
+        requestData: {
+          serverUrl: { url: 'https://api.example.com' },
+          path: '/pets',
+          method: 'post' as OperationMethod,
+          parameters: [],
+          requestBody: { name: 'Rex' },
+          digestCredentials: { username: 'user', password: 'pass' },
+        },
+        workflowId: 'test',
+      });
+
+      const md5 = (value: string) => createHash('md5').update(value).digest('hex');
+      const [, { body, headers }] = fetch.mock.calls[1];
+      const cnonce = /cnonce="([^"]+)"/.exec(headers.authorization)?.[1];
+      const ha1 = md5('user:r:pass');
+      const ha2 = md5(`POST:/pets:${md5(body)}`);
+
+      expect(body).toBe('{"name":"Rex"}');
+      expect(headers.authorization).toContain(
+        `response="${md5(`${ha1}:n:00000001:${cnonce}:auth-int:${ha2}`)}"`
+      );
     });
   });
 });
