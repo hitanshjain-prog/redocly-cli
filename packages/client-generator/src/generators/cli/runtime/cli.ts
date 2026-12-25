@@ -441,6 +441,11 @@ function loadBody(source: string, wiring: CliWiring): unknown {
   return JSON.parse(raw);
 }
 
+/** The base64 form the client sends: of the UTF-8 bytes, as a bare `btoa` throws outside Latin-1. */
+function encodeCredentials(username: string, password: string): string {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(`${username}:${password}`)));
+}
+
 /** Replace header values containing a known credential with `***`. */
 function redactHeaders(headers: Record<string, string>, secrets: string[]): Record<string, string> {
   const redacted: Record<string, string> = {};
@@ -627,7 +632,7 @@ async function runSingle(
   const basic = auth.basic as { username: string; password: string } | undefined;
   const secrets = [
     ...(typeof auth.bearer === 'string' ? [auth.bearer] : []),
-    ...(basic ? [basic.password, btoa(`${basic.username}:${basic.password}`)] : []),
+    ...(basic ? [basic.password, encodeCredentials(basic.username, basic.password)] : []),
     ...Object.values((auth.apiKey as Record<string, string> | undefined) ?? {}),
   ];
   let captured: Record<string, unknown> | undefined;

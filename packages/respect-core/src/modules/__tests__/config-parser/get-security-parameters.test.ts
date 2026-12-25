@@ -53,6 +53,28 @@ describe('getSecurityParameter', () => {
     });
   });
 
+  it('should encode Basic Auth credentials as UTF-8', () => {
+    const result = getSecurityParameter(
+      {
+        scheme: {
+          type: 'http',
+          scheme: 'basic',
+        },
+        values: {
+          username: 'josé',
+          password: 'pass€',
+        },
+      },
+      ctx
+    );
+
+    expect(result).toEqual({
+      in: 'header',
+      name: 'Authorization',
+      value: 'Basic am9zw6k6cGFzc+KCrA==',
+    });
+  });
+
   it('should return security parameters for Bearer Auth', () => {
     const result = getSecurityParameter(
       {

@@ -30,7 +30,8 @@ export function getSecurityParameter(
 
   if (isBasicAuth(security)) {
     const { username, password } = security.values;
-    const value = btoa(`${username}:${password}`);
+    // `btoa` throws on the characters outside Latin-1, and RFC 7617 allows UTF-8.
+    const value = Buffer.from(`${username}:${password}`).toString('base64');
 
     ctx.secretsSet.add(value);
 

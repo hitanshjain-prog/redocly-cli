@@ -383,6 +383,28 @@ describe('dry-run redaction covers every credential form', () => {
     expect(captured).not.toContain(btoa('sam:hunter2'));
     expect(captured).toContain('***');
   });
+
+  it('redacts a basic Authorization header of credentials outside ASCII', async () => {
+    const { wiring, configured, out } = fakeWiring({
+      schemes: [{ key: 'BasicAuth', kind: 'basic' }],
+      env: { CAFE_USERNAME: 'josé', CAFE_PASSWORD: 'pass€' },
+    });
+    // The client encodes the credentials as UTF-8.
+    const encoded = 'am9zw6k6cGFzc+KCrA==';
+    wiring.client = {
+      ping: async () => {
+        const stub = configured.find((config) => typeof config.fetch === 'function');
+        const fetchStub = stub?.fetch as (url: string, init: unknown) => Promise<unknown>;
+        return fetchStub('/ping', {
+          method: 'GET',
+          headers: { Authorization: `Basic ${encoded}` },
+        });
+      },
+    };
+    const code = await runCli(COMMANDS, wiring, ['ping', '--dry-run']);
+    expect(code).toBe(0);
+    expect(JSON.parse(out.join('\n')).headers).toEqual({ Authorization: '***' });
+  });
 });
 
 describe('schema is the complete contract for one command', () => {
